@@ -424,9 +424,20 @@ function cdt(){document.querySelectorAll('.cdn').forEach(e=>e.textContent=+e.dat
 async function copy(x){try{await navigator.clipboard.writeText(x);return 1}catch(e){const a=document.createElement('textarea');a.value=x;document.body.appendChild(a);a.select();let ok=0;try{ok=document.execCommand('copy')}catch(_){}a.remove();return ok}}
 /* ===== Звуковой сигнал входящих сообщений ===== */
 let AC=null;
+const ALERT_SOUND_KEY='sj_alert_sound',ALERT_SOUNDS={
+ original:[[660,0],[880,.12],[1320,.24],[990,.38]],
+ bright:[[740,0],[1110,.13],[1480,.26]],
+ classic:[[880,0],[1175,.17]]
+};
+const alertSound=()=>localStorage.getItem(ALERT_SOUND_KEY)||'original';
 function audioUnlock(){try{if(!AC)AC=new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume()}catch(_){}}
 ['pointerdown','keydown','touchstart'].forEach(e=>addEventListener(e,audioUnlock,{passive:true}));
-function beep(){try{audioUnlock();if(!AC)return;const t=AC.currentTime;[[880,0],[1175,.17]].forEach(([f,d])=>{const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0,t+d);g.gain.linearRampToValueAtTime(.28,t+d+.02);g.gain.exponentialRampToValueAtTime(.001,t+d+.32);o.connect(g);g.connect(AC.destination);o.start(t+d);o.stop(t+d+.34)});if(navigator.vibrate)navigator.vibrate(120)}catch(_){}}
+function beep(sound){try{audioUnlock();if(!AC)return;const t=AC.currentTime;(ALERT_SOUNDS[sound||alertSound()]||ALERT_SOUNDS.original).forEach(([f,d])=>{const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0,t+d);g.gain.linearRampToValueAtTime(.28,t+d+.02);g.gain.exponentialRampToValueAtTime(.001,t+d+.32);o.connect(g);g.connect(AC.destination);o.start(t+d);o.stop(t+d+.34)});if(navigator.vibrate)navigator.vibrate(120)}catch(_){}}
+async function notifyBg(title,body){if(!document.hidden||!('Notification'in window)||Notification.permission!=='granted')return;
+ try{const reg=await navigator.serviceWorker?.ready;await reg?.showNotification(title,{body,icon:'icon-192.png',badge:'icon-192.png',silent:true,tag:'sj-'+title});beep()}catch(_){}}
+async function enableNotifications(){if(!('Notification'in window))return toast('Уведомления не поддерживаются');
+ const p=Notification.permission==='default'?await Notification.requestPermission():Notification.permission;if(p==='granted')toast('Уведомления включены');else toast('Разрешите уведомления в настройках браузера')}
+function saveAlertSound(){const v=$('#alert-sound').value;localStorage.setItem(ALERT_SOUND_KEY,v);toast('Звуковой сигнал сохранён')}
 function toast(m){const d=document.createElement('div');d.className='toast';d.textContent=trs(m);document.body.appendChild(d);setTimeout(()=>d.remove(),3500)}
 function dl(name,mime,data){const a=document.createElement('a');a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data],{type:mime+';charset=utf-8'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
 const ymd=()=>new Date().toISOString().slice(0,10);
@@ -559,14 +570,15 @@ function adminCab(){return `<div class="row"><h2 style="flex:1">Кабинет �
 async function okPay(id){if(await run('admin_confirm_payment',{p_token:T(),p_id:id})!==null){S.d=null;await loadPub();render()}}
 function devCab(){const d=S.d,c=DB.cfg;return `<div class="row"><h2 style="flex:1">Кабинет разработчика</h2><button class="btn o s" onclick="S.d=null;render()">Обновить</button><button class="btn o s" onclick="logout()">Выйти</button></div>
  <div class="grid"><div class="card"><h3>${d.stats.ads}</h3>объявлений</div><div class="card"><h3>${d.stats.users}</h3>пользователей</div><div class="card"><h3>${Number(d.stats.paid).toLocaleString(LC())} ₸</h3>оплачено</div></div>
+ <h3 style="margin-top:16px">Звуковые оповещения</h3><div class="card"><label>Сигнал входящих запросов и сообщений</label><select id="alert-sound">${[['original','Оригинальный'],['bright','Яркий оригинальный'],['classic','Стандартный']].map(([v,n])=>`<option value="${v}" ${alertSound()===v?'selected':''}>${n}</option>`).join('')}</select><div class="row"><button class="btn s" onclick="saveAlertSound()">Сохранить сигнал</button><button class="btn o s" onclick="beep($('#alert-sound').value)">Прослушать</button><button class="btn o s" onclick="enableNotifications()">Разрешить уведомления</button></div></div>
  <h3 style="margin-top:16px">Настройки</h3><div class="card"><label>Номер администратора (77XXXXXXXXX): вход и WhatsApp</label><input id="c1" value="${esc(d.adminPh||'')}" inputmode="tel"><label>Номер Kaspi Gold</label><input id="c2" value="${esc(c.kaspi)}"><label>Цены (3 дня, неделя, месяц, год), через запятую</label><input id="c5" value="${c.tariffs.map(x=>x.p).join(',')}"><button class="btn" onclick="saveCfg()">Сохранить</button></div>
  <h3 style="margin-top:16px">Пароли</h3><div class="card"><label>Ваш новый пароль</label><input id="dp" type="password" autocomplete="new-password"><label>Новый пароль администратора ${d.adminPh?(d.adminHasPass?'':'(ещё не задан)'):'(сначала укажите номер админа)'}</label><input id="ap2" type="password" autocomplete="new-password"><button class="btn" onclick="setPw()">${ic('shield')} Сменить</button></div>${staffBody(d,0)}`}
 function newAd(){if(!S.me){toast('Войдите, чтобы разместить объявление');return go('cab')}if(S.me.role!=='user'){toast('Размещать объявления могут клиенты');return go('cab')}S.focusNew=1;S.d=null;go('cab')}
 async function saveCfg(){const pr=$('#c5').value.split(',').map(x=>parseInt(x));if(pr.length!==4||pr.some(x=>!(x>0)))return alert('Нужно 4 цены через запятую');
  if(await run('dev_set_cfg',{p_token:T(),p_admin_phone:nph($('#c1').value)||'',p_kaspi:$('#c2').value,p_prices:pr})!==null){await loadPub();S.d=null;render();alert('Сохранено')}}
 async function setPw(){let n=0;for(const[i,fn,a]of[['dp','dev_set_password',{p_who:'dev'}],['ap2','dev_set_password',{p_who:'admin'}],['np','change_my_password',{}]]){const e=$('#'+i);if(e&&e.value){if(await run(fn,{p_token:T(),...a,p_new:e.value})===null)return;e.value='';n++}}if(n)alert('Пароль изменён')}
-async function refreshStaff(){if(!S.me||S.me.role==='user'||document.hidden)return;const r=S.me.role,j=await api(r==='dev'?'dev_data':'admin_data',{p_token:T()}).catch(e=>{if(/Сессия истекла/.test(e.message))logout();return null});if(!j)return;
- const th=await api('chat_threads',{p_token:T()}).catch(()=>S.d?S.d.th:[]),old=S.d&&S.d.reqs?S.d.reqs.filter(x=>x.status!=='ok').length:-1;j.th=th;S.d=j;const nw=j.reqs.filter(x=>x.status!=='ok').length;if(old>=0&&nw>old)toast('Новый запрос активации');
+async function refreshStaff(){if(!S.me||S.me.role==='user')return;const r=S.me.role,j=await api(r==='dev'?'dev_data':'admin_data',{p_token:T()}).catch(e=>{if(/Сессия истекла/.test(e.message))logout();return null});if(!j)return;
+ const th=await api('chat_threads',{p_token:T()}).catch(()=>S.d?S.d.th:[]),reqs=j.reqs||[],old=S.d&&S.d.reqs?S.d.reqs.filter(x=>x.status!=='ok').length:-1;j.th=th;S.d=j;const nw=reqs.filter(x=>x.status!=='ok').length;if(old>=0&&nw>old){beep();toast('Новый запрос активации');notifyBg('Новый запрос активации','Поступил новый запрос в кабинет')}
  const dirty=[...document.querySelectorAll('#app input,#app textarea')].some(e=>e.value!==e.defaultValue);
  if(!dirty&&!document.querySelector('input:focus,textarea:focus,select:focus')&&!document.querySelector('.md')&&S.tab!=='jr')render();else renderTabs()}
 const MW={tok:null,seen:{},ready:0,bseen:{},busy:0};
@@ -576,7 +588,7 @@ async function msgWatch(){if(MW.busy)return;MW.busy=1;try{
   const th=await api('chat_threads',{p_token:T()}).catch(()=>null);
   if(th){let nw=0;th.forEach(x=>{if(x.last_id==null)return;const p=MW.seen[x.id];if(MW.ready&&(p===undefined||x.last_id>p)&&x.last_sender!==S.me.role&&!(CH&&CH.id===x.id)){nw++;S.unread[x.id]=1}MW.seen[x.id]=x.last_id});
    MW.ready=1;if(S.d)S.d.th=th;
-   if(nw){beep();toast('Новое сообщение');const dirty=[...document.querySelectorAll('#app input,#app textarea')].some(e=>e.value!==e.defaultValue);
+   if(nw){beep();toast('Новое сообщение');notifyBg('Новое сообщение','Получено входящее сообщение');const dirty=[...document.querySelectorAll('#app input,#app textarea')].some(e=>e.value!==e.defaultValue);
     if((S.tab==='cab'||S.tab==='chats')&&!dirty&&!document.querySelector('.md')&&!document.querySelector('input:focus,textarea:focus,select:focus'))render();else renderTabs()}}}
  for(const ad of bads()){try{const after=MW.bseen[ad],a=await api('buyer_messages',{p_ad:ad,p_btoken:btok(),p_after:after||0});
   if(a.length){MW.bseen[ad]=a[a.length-1].id;if(after!==undefined&&a.some(m=>m.sender!=='buyer')&&!(CH&&CH.buyer&&CH.ad===ad)){beep();toast('Новое сообщение от продавца')}}else if(after===undefined)MW.bseen[ad]=0}catch(_){}}
