@@ -143,6 +143,11 @@ nav.tab .on span{display:inline-block;animation:nbob 1.8s ease-in-out infinite}@
 .snow i.bg{filter:blur(1.4px);opacity:.55}
 .fxb{position:fixed;left:12px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:6;width:38px;height:38px;border-radius:50%;border:1px solid var(--ol);background:var(--c1);font-size:18px;line-height:1;cursor:pointer;box-shadow:0 4px 12px #0002;display:grid;place-items:center}
 .nofx .snow,.nofx .garland,.nofx .hero:after,.nofx .hero:before,.nofx .hat{display:none}.nofx header:after,.nofx nav.tab:before{display:none}.nofx .vip,.nofx .gt,.nofx nav.tab .on span{animation:none}
+@media(max-width:380px){
+ nav.tab{width:calc(100% - 12px);padding:5px 3px}
+ nav.tab button{min-width:0;padding:4px 1px;font-size:9px;gap:1px;overflow:hidden}
+ nav.tab button span{font-size:19px}
+}
 </style></head><body>
 <header><img class="logo" src="icon-192.png" alt="Шиелі Жарнама" width="40" height="40"><b>Шиелі Жарнама порталы<small>Жаңа жыл · Новогодний выпуск</small></b><div class="lang" id="lg"></div><button class="btn s" id="ib" onclick="installApp()"></button><button class="btn o s" id="hb"></button></header>
 <main id="app"></main>
