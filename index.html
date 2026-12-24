@@ -356,17 +356,17 @@ async function reqAct(){const nm=$('#nm').value.trim(),ph=nph($('#ph').value);if
  if(!DB.cfg.adminPh)return alert('Номер администратора ещё не задан');
  const id=await run('request_activation',{p_name:nm,p_phone:ph});if(!id)return;S.pend={id,ph,sent:1};
  window.open(wa(DB.cfg.adminPh,`Шиелі Жарнама: прошу активировать кабинет.\nИмя: ${nm}\nНомер: +${ph}\nЗапрос №${String(id).slice(0,8)}`),'_blank');render()}
-async function verify(){const j=await run('verify_code',{p_req:S.pend.id,p_code:$('#cd').value.trim()});if(!j)return;setMe({role:'user',token:j.token,ph:j.phone,nm:j.name});S.pend=null;S.d=null;S.tab='cab';render()}
+async function verify(){const j=await run('verify_code',{p_req:S.pend.id,p_code:$('#cd').value.trim()});if(!j)return;setMe({role:'user',token:j.token,ph:j.phone,nm:j.name});S.pend=null;S.d=null;go('cab')}
 async function staff(){const j=await run('staff_login',{p_phone:S.ph,p_pass:$('#pw').value});if(!j)return;setMe({role:j.role==='dev'?'dev':'admin',token:j.token,ph:j.phone,nm:j.name});S.d=null;render()}
 function setMe(m){S.me=m;localStorage.setItem('sj_me',JSON.stringify(m))}
-function logout(){if(T())api('logout',{p_token:T()}).catch(()=>{});S.me=null;S.role=null;S.d=null;localStorage.removeItem('sj_me');S.tab='home';render()}
-function pay(id){if(!S.me||S.me.role!=='user'){alert('Сначала войдите в кабинет пользователя');return go('cab')}S.pay=DB.cfg.tariffs.find(x=>x.id===id);S.d=null;S.tab='pay';render()}
+function logout(){if(T())api('logout',{p_token:T()}).catch(()=>{});S.me=null;S.role=null;S.d=null;localStorage.removeItem('sj_me');go('home')}
+function pay(id){if(!S.me||S.me.role!=='user'){alert('Сначала войдите в кабинет пользователя');return go('cab')}S.pay=DB.cfg.tariffs.find(x=>x.id===id);S.d=null;go('pay')}
 function payView(){const t=S.pay;if(!S.d){loadCab();return '<p>Загрузка…</p>'}const ads=S.d.ads||[];
  return `<div class="box"><h2>Оплата тарифа «${t.n}»</h2><div class="card"><p>Переведите <b class="mono">${fmt(t.p)}</b> на Kaspi Gold администратора:</p><p class="mono" style="font-size:20px;color:var(--ka)">${DB.cfg.kaspi?esc(DB.cfg.kaspi):'номер не задан'}</p>
  <label>Объявление для публикации</label><select id="pa">${ads.map(a=>`<option value="${a.id}">${esc(a.title)}</option>`).join('')}</select>${ads.length?'':'<p class="note">Сначала создайте объявление в кабинете.</p>'}
  <button class="btn ka" onclick="paid()">${ic('check')} Я оплатил(а) — сообщить админу</button></div></div>`}
 async function paid(){const a=$('#pa').value;if(!a)return;const t=S.pay,id=await run('create_payment',{p_token:T(),p_ad:+a,p_tariff:t.id});if(!id)return;
- if(DB.cfg.adminPh)window.open(wa(DB.cfg.adminPh,`Оплатил(а) тариф «${t.n}» (${t.p} ₸) на Kaspi Gold.\n${S.me.nm} +${S.me.ph}\nЗаявка №${id}`),'_blank');S.d=null;S.tab='cab';render()}
+ if(DB.cfg.adminPh)window.open(wa(DB.cfg.adminPh,`Оплатил(а) тариф «${t.n}» (${t.p} ₸) на Kaspi Gold.\n${S.me.nm} +${S.me.ph}\nЗаявка №${id}`),'_blank');S.d=null;go('cab')}
 function cab(){if(!S.me)return login();if(!S.d){loadCab();return '<p style="padding:30px;text-align:center">Загрузка…</p>'}return {user:userCab,admin:adminCab,dev:devCab}[S.me.role]()}
 async function loadCab(){if(S.loading)return;S.loading=1;const r=S.me.role,[j,th]=await Promise.all([run(r==='user'?'my_data':r==='admin'?'admin_data':'dev_data',{p_token:T()}),api('chat_threads',{p_token:T()}).catch(()=>[])]);S.loading=0;if(j){j.th=th;S.d=j;render()}}
 function userCab(){const my=S.d.ads||[],pays=S.d.pays||[],cats=['Недвижимость','Авто','Электроника','Услуги','Работа','Другое'];
@@ -375,7 +375,7 @@ function userCab(){const my=S.d.ads||[],pays=S.d.pays||[],cats=['Недвижи�
  <div class="card" id="newad"><h3>Новое объявление</h3><label>Заголовок</label>${triField('at','in','',120)}<div class="row"><div style="flex:1"><label>Цена, ₸</label><input id="ap" type="number" min="0"></div><div style="flex:1"><label>Категория</label><select id="ac">${cats.map(c=>`<option value="${c}">${c}</option>`).join('')}</select></div></div><label>Описание</label>${triField('ad','ta','',2000)}
  <div class="note">Переводы подставляются автоматически: введите текст на одном языке — остальные заполнятся сами. Их можно править.</div>
  <label>Фото: до 3 штук (сжимаются автоматически без заметной потери качества)</label><input id="af" type="file" accept="image/*" multiple onchange="prev()"><div id="pv" class="note" hidden></div><button class="btn" id="ab" onclick="addAd()">${ic('plus')} Создать</button></div>
- <h2>Мои объявления</h2><div class="grid">${my.map(a=>{const on=a.status==='on'&&new Date(a.expires_at)>Date.now(),ti=a.title_i18n&&a.title_i18n[LANG]||a.title;return `<div class="card"><span class="badge">${on?'Активно · осталось <b class="cdn mono" data-exp="'+Date.parse(a.expires_at)+'"></b>':a.status==='draft'?'Нужен тариф':'Истекло'}</span><h3>${esc(ti)}</h3><div class="row"><button class="btn ka s" onclick="S.pay=DB.cfg.tariffs[2];S.tab='pay';render()">Оплатить / продлить</button><button class="btn o s" onclick="delAd(${a.id})">Удалить</button></div></div>`}).join('')||'<p>Нет объявлений</p>'}</div>
+ <h2>Мои объявления</h2><div class="grid">${my.map(a=>{const on=a.status==='on'&&new Date(a.expires_at)>Date.now(),ti=a.title_i18n&&a.title_i18n[LANG]||a.title;return `<div class="card"><span class="badge">${on?'Активно · осталось <b class="cdn mono" data-exp="'+Date.parse(a.expires_at)+'"></b>':a.status==='draft'?'Нужен тариф':'Истекло'}</span><h3>${esc(ti)}</h3><div class="row"><button class="btn ka s" onclick="S.pay=DB.cfg.tariffs[2];go('pay')">Оплатить / продлить</button><button class="btn o s" onclick="delAd(${a.id})">Удалить</button></div></div>`}).join('')||'<p>Нет объявлений</p>'}</div>
  <h2>Платежи</h2>${pays.map(p=>`<p class="mono" style="font-size:13px">${dtf(p.created_at,{dateStyle:'short',timeStyle:'short'})} · ${tn(p.tariff)} · ${fmt(p.sum)} · ${p.status==='ok'?'✔ подтверждён':'⏳ ждёт админа'}</p>`).join('')||'<p>—</p>'}`}
 async function compress(file){const bm=await createImageBitmap(file);let sc=Math.min(1,1280/Math.max(bm.width,bm.height)),b;
  for(let k=0;k<4;k++){const w=Math.max(1,Math.round(bm.width*sc)),h=Math.max(1,Math.round(bm.height*sc)),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(bm,0,0,w,h);
@@ -557,8 +557,28 @@ async function msgWatch(){if(MW.busy)return;MW.busy=1;try{
  for(const ad of bads()){try{const after=MW.bseen[ad],a=await api('buyer_messages',{p_ad:ad,p_btoken:btok(),p_after:after||0});
   if(a.length){MW.bseen[ad]=a[a.length-1].id;if(after!==undefined&&a.some(m=>m.sender!=='buyer')&&!(CH&&CH.buyer&&CH.ad===ad)){beep();toast('Новое сообщение от продавца')}}else if(after===undefined)MW.bseen[ad]=0}catch(_){}}
  }finally{MW.busy=0}}
-async function boot(){render();await loadPub();render();setInterval(cdt,1000);setInterval(refreshStaff,30000);setInterval(msgWatch,8000);setTimeout(msgWatch,2500);setInterval(()=>{if(S.tab==='home'&&!document.querySelector('.md'))loadPub().then(render)},120000);if(S.me&&S.me.role!=='user')refreshStaff()}
-function go(t){S.tab=t;render();scrollTo(0,0)}
+function initAppHistory(){
+ const saved=history.state?.app&&history.state.tab;
+ if(saved&&['home','tar','cab','pay','req','chats','jr'].includes(saved))S.tab=saved;
+ const state={app:true,tab:S.tab,root:1};
+ history.replaceState({...state,root:0},'',location.href);
+ history.pushState(state,'',location.href);
+ addEventListener('popstate',onAppBack)
+}
+function closeTopOverlay(){
+ const lb=document.querySelector('.lb');if(lb){lb.remove();return 1}
+ const md=[...document.querySelectorAll('.md')].pop();if(!md)return 0;
+ if(md.id==='chm')closeChat();else md.remove();return 1
+}
+function onAppBack(e){
+ const s=e.state;
+ closeTopOverlay();
+ if(s?.app&&s.tab)S.tab=s.tab;
+ if(s?.root===0)history.pushState({app:true,tab:S.tab,root:1},'',location.href);
+ render()
+}
+async function boot(){initAppHistory();render();await loadPub();render();setInterval(cdt,1000);setInterval(refreshStaff,30000);setInterval(msgWatch,8000);setTimeout(msgWatch,2500);setInterval(()=>{if(S.tab==='home'&&!document.querySelector('.md'))loadPub().then(render)},120000);if(S.me&&S.me.role!=='user')refreshStaff()}
+function go(t){if(S.tab===t){render();scrollTo(0,0);return}S.tab=t;history.pushState({app:true,tab:t,root:1},'',location.href);render();scrollTo(0,0)}
 function renderTabs(){const nun=Object.keys(S.unread||{}).length,st=S.me&&S.me.role!=='user',nrq=st&&S.d&&S.d.reqs?S.d.reqs.filter(r=>r.status!=='ok').length:0;
  const tabs=[['home','home','Главная'],['tar','tag','Тарифы'],['cab','user','Кабинет']];if(st)tabs.push(['chats','chat','Чаты']);if(st)tabs.push(['req','key','Запросы']);if(S.me&&S.me.role==='dev')tabs.push(['jr','book','Журнал']);
  $('#tab').innerHTML=trHtml(tabs.map(([k,i,n])=>`<button class="${S.tab===k?'on':''}" onclick="go('${k}')"><span>${ic(i)}${k==='req'&&nrq?`<i class="bdg">${nrq}</i>`:k==='chats'&&nun?`<i class="bdg">${nun}</i>`:k==='cab'&&!st&&nun?`<i class="bdg">${nun}</i>`:''}</span>${n}</button>`).join(''))}
