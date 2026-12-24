@@ -80,7 +80,7 @@ body{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
 .rv{opacity:0;transform:translateY(22px);transition:opacity .6s,transform .6s}.rv.in{opacity:1;transform:none}
 #app{animation:up .45s both}@keyframes up{from{opacity:0;transform:translateY(12px)}}
 .md{position:fixed;inset:0;z-index:20;background:#0a0b1488;backdrop-filter:blur(6px);display:flex;align-items:flex-end;justify-content:center;animation:fade .25s}@keyframes fade{from{opacity:0}}
-.sheet{background:var(--c1);width:min(560px,100%);border-radius:28px 28px 0 0;padding:20px;animation:sheet .4s cubic-bezier(.2,.9,.3,1);max-height:88vh;overflow:auto}@keyframes sheet{from{transform:translateY(100%)}}
+.sheet{background:var(--c1);width:min(560px,100%);border-radius:28px 28px 0 0;padding:20px;animation:sheet .4s cubic-bezier(.2,.9,.3,1);max-height:94dvh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}@keyframes sheet{from{transform:translateY(100%)}}
 @media(min-width:700px){.md{align-items:center}.sheet{border-radius:28px}}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--pc);border-color:transparent}
 @media(min-width:800px){.hero h1{font-size:46px}.hero{padding:56px 44px 40px}}
@@ -103,7 +103,7 @@ header{margin-top:14px;padding-top:12px}
 .dot.on{background:#C8102E}.sl:before{content:"❄";position:absolute;right:14px;top:6px;font-size:44px;opacity:.18}
 .thumb img{display:block}.cl{height:48vh;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:4px 2px;margin:10px 0}.mg{max-width:84%;align-self:flex-start;background:var(--c2);border-radius:16px 16px 16px 4px;padding:8px 12px;word-break:break-word;white-space:pre-wrap}.mg.me{align-self:flex-end;background:var(--g1);color:#fff;border-radius:16px 16px 4px 16px}.mg small{display:block;font-size:10px;opacity:.75;white-space:normal}
 .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#111c;backdrop-filter:blur(8px);color:#fff;padding:10px 18px;border-radius:99px;z-index:30;font-size:14px;animation:up .3s;max-width:90vw}.sl:before,.sl:after,.thumb:after{pointer-events:none}
-.lang{display:flex;background:var(--c2);border-radius:99px;padding:2px;gap:1px}.lang button{border:0;background:none;color:var(--tv);font:600 11px Rubik,sans-serif;padding:5px 7px;border-radius:99px;cursor:pointer}.lang .on{background:var(--g1);color:#fff}
+.lang{display:flex}.lang select{width:auto;margin:0;padding:5px 24px 5px 10px;border:1px solid var(--ol);border-radius:99px;background:var(--c2);color:var(--t);font:600 11px Rubik,sans-serif;cursor:pointer}
 header{gap:6px}header b{min-width:0}
 .tri{display:grid;gap:4px;margin:4px 0}.tri small{font-size:10px;color:var(--tv);font-weight:600}.tri input,.tri textarea{margin:0 0 4px}
 .bdg{position:absolute;top:-7px;right:-11px;min-width:17px;height:17px;border-radius:9px;background:#E11D48;color:#fff;font:700 10px Rubik,sans-serif;display:grid;place-items:center;padding:0 4px;font-style:normal;box-shadow:0 0 0 2px var(--c1)}
@@ -121,7 +121,7 @@ img.logo{width:40px;height:40px;border-radius:11px;background:none;box-shadow:0 
 .pvl{display:flex;gap:8px;flex-wrap:wrap}.pvl div{text-align:center}.pvl img{width:84px;height:84px;object-fit:cover;border-radius:8px;display:block}
 .nw{display:inline-block;width:9px;height:9px;border-radius:50%;background:#E11D48;margin-right:6px;vertical-align:middle}
 .psl{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.psc{--sc:#6B7280;font:500 12px Rubik,sans-serif;padding:3px 10px;border-radius:99px;color:#fff;background:var(--sc)}
-.psc1{display:flex;flex-direction:column;gap:8px}.ps{--sc:#6B7280;border:1px solid var(--ol);border-left:6px solid var(--sc);border-radius:10px;padding:10px 12px;background:var(--c1);background:color-mix(in srgb,var(--sc) 9%,var(--c1))}
+.psc1{display:flex;flex-direction:column;gap:8px;min-width:0}.ps{--sc:#6B7280;width:100%;min-width:0;border:1px solid var(--ol);border-left:6px solid var(--sc);border-radius:10px;padding:10px 12px;background:var(--c1);background:color-mix(in srgb,var(--sc) 9%,var(--c1));overflow-wrap:anywhere;word-break:break-word}
 .ps .pst{display:inline-block;font:600 12px Rubik,sans-serif;color:#fff;background:var(--sc);border-radius:99px;padding:2px 10px;margin-bottom:4px}
 
 /* ===== NEW YEAR 2027: праздничный слой ===== */
@@ -148,16 +148,22 @@ nav.tab .on span{display:inline-block;animation:nbob 1.8s ease-in-out infinite}@
  header .logo{width:34px;height:34px}
  header b{font-size:12px;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  header small{font-size:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
- .lang{padding:1px;gap:0}
- .lang button{font-size:9px;padding:4px 5px}
+ .lang select{font-size:9px;padding:4px 18px 4px 7px}
  #ib{display:none}
- #hb{max-width:72px;padding:6px 8px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .hero{padding:28px 12px 24px}
+ .stats{gap:4px;margin-top:14px}
+ .stat{min-width:0;padding:8px 4px;border-radius:12px}
+ .stat b{font-size:16px;white-space:nowrap}
+ .stat small{font-size:8px;line-height:1.15;overflow-wrap:anywhere}
  nav.tab{width:calc(100% - 12px);padding:5px 3px}
  nav.tab button{min-width:0;padding:4px 1px;font-size:9px;gap:1px;overflow:hidden}
  nav.tab button span{font-size:19px}
 }
+@media(max-width:699px){
+ .sheet{max-height:94dvh;padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+}
 </style></head><body>
-<header><img class="logo" src="icon-192.png" alt="Шиелі Жарнама" width="40" height="40"><b>Шиелі Жарнама порталы<small>Жаңа жыл · Новогодний выпуск</small></b><div class="lang" id="lg"></div><button class="btn s" id="ib" onclick="installApp()"></button><button class="btn o s" id="hb"></button></header>
+<header><img class="logo" src="icon-192.png" alt="Шиелі Жарнама" width="40" height="40"><b>Шиелі Жарнама порталы<small>Жаңа жыл · Новогодний выпуск</small></b><button class="btn s" id="ib" onclick="installApp()"></button><div class="lang" id="lg"></div></header>
 <main id="app"></main>
 <nav class="tab" id="tab"></nav>
 <script>
@@ -594,8 +600,7 @@ function render(){const st=S.me&&S.me.role!=='user';
  const gate=fn=>{if(!S.me||!st)return login();if(!S.d){loadCab();return '<p style="padding:30px;text-align:center">Загрузка…</p>'}return fn()};
  const v={home,tar,cab,pay:()=>S.me&&S.pay?payView():login(),req:()=>gate(reqView),chats:()=>gate(chatsView),jr:()=>S.me&&S.me.role==='dev'?jrView():login()}[S.tab]||home;
  $('#app').innerHTML=trHtml(v());renderTabs();
- $('#lg').innerHTML=LG.map(l=>`<button class="${l===LANG?'on':''}" onclick="setLang('${l}')">${LN[l]}</button>`).join('');
- $('#hb').textContent=S.me?(S.me.role==='user'?S.me.nm:_t(S.me.nm)):_t('Войти');$('#hb').onclick=()=>go('cab');
+ $('#lg').innerHTML=`<select aria-label="Язык" onchange="setLang(this.value)">${LG.map(l=>`<option value="${l}" ${l===LANG?'selected':''}>${LN[l]}</option>`).join('')}</select>`;
  const sm=document.querySelector('header small');if(sm)sm.textContent=_t('Жаңа жыл · Новогодний выпуск');document.documentElement.lang=LANG;const ib=$('#ib');if(ib){ib.innerHTML=ic('down');ib.title=ib.ariaLabel=_t('Установить приложение');ib.hidden=installed()}
  if(st&&!S.d&&!S.loading&&S.tab!=='cab'&&S.tab!=='req')loadCab();
  startBanner();fx();tick();cdt();
