@@ -434,7 +434,7 @@ function audioUnlock(){try{if(!AC)AC=new(window.AudioContext||window.webkitAudio
 ['pointerdown','keydown','touchstart'].forEach(e=>addEventListener(e,audioUnlock,{passive:true}));
 function beep(sound){try{audioUnlock();if(!AC)return;const t=AC.currentTime;(ALERT_SOUNDS[sound||alertSound()]||ALERT_SOUNDS.original).forEach(([f,d])=>{const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0,t+d);g.gain.linearRampToValueAtTime(.28,t+d+.02);g.gain.exponentialRampToValueAtTime(.001,t+d+.32);o.connect(g);g.connect(AC.destination);o.start(t+d);o.stop(t+d+.34)});if(navigator.vibrate)navigator.vibrate(120)}catch(_){}}
 async function notifyBg(title,body){if(!document.hidden||!('Notification'in window)||Notification.permission!=='granted')return;
- try{const reg=await navigator.serviceWorker?.ready;await reg?.showNotification(title,{body,icon:'icon-192.png',badge:'icon-192.png',silent:true,tag:'sj-'+title});beep()}catch(_){}}
+ try{const reg=await navigator.serviceWorker?.ready;await reg?.showNotification(title,{body,icon:'icon-192.png',badge:'icon-192.png',silent:true,tag:'sj-'+title})}catch(_){}}
 async function enableNotifications(){if(!('Notification'in window))return toast('Уведомления не поддерживаются');
  const p=Notification.permission==='default'?await Notification.requestPermission():Notification.permission;if(p==='granted')toast('Уведомления включены');else toast('Разрешите уведомления в настройках браузера')}
 function saveAlertSound(){const v=$('#alert-sound').value;localStorage.setItem(ALERT_SOUND_KEY,v);toast('Звуковой сигнал сохранён')}
