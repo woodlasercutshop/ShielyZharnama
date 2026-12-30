@@ -4,6 +4,9 @@
 // Поэтому код магазинов не меняется. База: PostgreSQL через файл-сокет. Фото: папка на диске.
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import zlib from 'node:zlib'; import { promisify } from 'node:util';
 import postgres from 'postgres';
+import { relations, parse, build } from './embed.mjs';
+import * as live from './live.mjs';
+import { dia } from './dia.mjs';
 import { parts } from 'app:parts';   // функции только этого магазина
 
 const E = process.env, FILES = E.SHOP_FILES, WWW = E.SHOP_WWW, SOCK = E.SHOP_SOCK, BASE = E.SHOP_BASE.replace(/\/+$/, ''), IN = 'http://home', TG = E.SHOP_TELEGRAM || 'https://api.telegram.org';
@@ -13,10 +16,10 @@ const SERVICE = 'home-' + crypto.randomBytes(32).toString('hex');
 const log = (...a) => console.log(...a), br = promisify(zlib.brotliCompress), gz = promisify(zlib.gzip), sleep = ms => new Promise(r => setTimeout(r, ms));
 let JWT, LIVE = false;
 // Особенности магазинов. Имя APP задаёт сборка.
-const IS = { rise: APP === 'rise', wood: APP === 'woodlasercut', jasmin: APP === 'jasmin', bot: APP === 'bot', zharnama: APP === 'zharnama' };
+const IS = { rise: APP === 'rise', wood: APP === 'woodlasercut', jasmin: APP === 'jasmin', bot: APP === 'bot', zharnama: APP === 'zharnama', market: APP === 'market', diamond: APP === 'diamond' };
 
 // ---------- Ответы ----------
-const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, prefer, accept, range, x-client-info', 'Access-Control-Allow-Methods': 'GET, HEAD, POST, PATCH, PUT, DELETE, OPTIONS', 'Access-Control-Max-Age': '86400' };
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, prefer, accept, range, range-unit, x-client-info, accept-profile, content-profile, x-supabase-api-version', 'Access-Control-Allow-Methods': 'GET, HEAD, POST, PATCH, PUT, DELETE, OPTIONS', 'Access-Control-Max-Age': '86400', 'Access-Control-Expose-Headers': 'content-range' };
 const raw = (text, status = 200, h = {}) => new Response(text, { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...h } });
 const reply = (x, status = 200) => raw(JSON.stringify(x), status);
 class Bad extends Error { constructor(status, message, code = '') { super(message); this.status = status; this.code = code; } }
@@ -49,17 +52,17 @@ function who(h) {
 const as = (w, f) => sql.begin(async t => { await t`select set_config('role', ${w.role}, true), set_config('request.jwt.claims', ${w.claims}, true)`; return f(t); });
 
 // ---------- /rest/v1: таблицы и функции базы ----------
-const T = new Map(), F = new Map(), id = x => '"' + String(x).replace(/"/g, '""') + '"';
+let R; const T = new Map(), F = new Map(), id = x => '"' + String(x).replace(/"/g, '""') + '"';
 async function catalog() {
-  T.clear(); F.clear();
+  T.clear(); F.clear(); R = await relations(sql);
   for (const r of await sql`select c.relname t, array_agg(a.attname::text) c from pg_class c join pg_attribute a on a.attrelid = c.oid where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped group by 1`) T.set(r.t, new Set(r.c));
   for (const r of await sql`select p.proname n, coalesce(p.proargnames, '{}') a, array(select format_type(x, null) from unnest(p.proargtypes) with ordinality q(x, i) order by i) t, p.prorettype = 'void'::regtype v from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prorettype <> 'trigger'::regtype`) F.set(r.n, { args: r.t.map((t, i) => [r.a[i], t]), void: r.v });
 }
 const col = (t, c) => { if (!T.get(t).has(c)) throw new Bad(400, `column ${t}.${c} does not exist`, '42703'); return id(c); };
 const OPS = { eq: '=', neq: '<>', gt: '>', gte: '>=', lt: '<', lte: '<=' };
-function cond(t, c, x, arg) {
+function cond(t, c, x, arg, a = '') {
   const m = /^(not\.)?(eq|neq|gt|gte|lt|lte|like|ilike|is|in)\.([\s\S]*)$/.exec(x); if (!m) throw new Bad(400, 'failed to parse filter', 'PGRST100');
-  const [, no, op, v] = m, k = col(t, c); let s;
+  const [, no, op, v] = m, k = a + col(t, c); let s;
   if (op === 'is') { if (!/^(null|true|false)$/.test(v)) throw new Bad(400, 'failed to parse filter', 'PGRST100'); s = `${k} is ${v}`; }
   else if (op === 'in') { const l = list(v.replace(/^\(|\)$/g, '')); s = l.length ? `${k}::text in (${l.map(arg).join(',')})` : 'false'; }
   else if (op === 'like' || op === 'ilike') s = `${k}::text ${op} ${arg(v.replace(/\*/g, '%'))}`;
@@ -79,6 +82,22 @@ function where(t, q, arg) {
 }
 function orlist(v) { const s = v.replace(/^\(|\)$/g, ''), o = []; let c = '', q = false; for (let i = 0; i < s.length; i++) { const x = s[i]; if (x === '\\' && q) { c += s[++i] ?? ''; continue; } if (x === '"') { q = !q; continue; } if (x === ',' && !q) { o.push(c); c = ''; } else c += x; } o.push(c); return o; }
 const LIM = 1000;
+// Страница просит один объект вместо списка.
+function one(req, text, st) {
+  if (!/vnd\.pgrst\.object/.test(req.headers.get('accept') || '')) return raw(text, st);
+  const l = JSON.parse(text); if (l.length !== 1) throw new Bad(406, 'JSON object requested, multiple (or no) rows returned', 'PGRST116'); return raw(JSON.stringify(l[0]), st);
+}
+async function deep(req, name, q, w) {
+  const A = [], arg = v => { A.push(String(v)); return `$${A.length}::text`; }, bad = x => new Bad(400, x, 'PGRST100'), skip = ['select', 'order', 'limit', 'offset', 'on_conflict', 'columns'];
+  const fs = [...q].filter(([k]) => !skip.includes(k)); if (fs.some(([k]) => !/^\w+(\.\w+)*$/.test(k) || k === 'or' || k === 'and')) throw bad('failed to parse filter');
+  const x = build({ T, R, id, col, cond, arg, bad }, name, parse((q.get('select') || '*').replace(/\s+/g, ''), bad), fs), from = `from public.${id(name)} t${x.where}`;
+  const n = k => { const v = q.get(k); if (v === null) return null; if (!/^\d{1,9}$/.test(v)) throw bad('bad ' + k); return +v; };
+  const count = /count=exact/.test(req.headers.get('prefer') || '');
+  const ord = (q.get('order') || '').split(',').filter(Boolean).map(o => { const [c, ...d] = o.split('.'); return `t.${col(name, c)}${d.includes('desc') ? ' desc' : ''}${d.includes('nullsfirst') ? ' nulls first' : d.includes('nullslast') ? ' nulls last' : ''}`; });
+  const [rows, all] = await as(w, async t => [req.method === 'HEAD' ? [{ r: '[]' }] : await t.unsafe(`select coalesce(json_agg(x.j), '[]')::text r from (select ${x.json} j ${from}${ord.length ? ' order by ' + ord.join(', ') : ''} limit ${Math.min(n('limit') ?? LIM, LIM)} offset ${n('offset') ?? 0}) x`, A),
+    count ? +(await t.unsafe(`select count(*) n from (select ${x.json} j ${from}) x`, A))[0].n : null]);
+  const o = one(req, rows[0].r, 200); if (count) o.headers.set('Content-Range', `*/${all}`); return o;
+}
 async function rest(req, url, w) {
   const name = decodeURIComponent(url.pathname.slice(9)), q = url.searchParams, m = req.method;
   if (name.startsWith('rpc/')) {
@@ -90,9 +109,10 @@ async function rest(req, url, w) {
     return f.void ? new Response(null, { status: 204, headers: CORS }) : raw(r[0].r ?? 'null');
   }
   if (!T.has(name)) throw new Bad(404, `Could not find the table 'public.${name}'`, 'PGRST205');
+  if (IS.market && (m === 'GET' || m === 'HEAD')) return deep(req, name, q, w);
   const tab = `public.${id(name)}`, A = [], arg = v => { A.push(String(v)); return `$${A.length}::text`; }, sel = q.get('select') || '*', cols = sel === '*' ? '*' : sel.split(',').map(c => col(name, c.trim())).join(', ');
   const back = /return=representation/.test(req.headers.get('prefer') || '');
-  const out = async (text, st) => { const r = await as(w, t => t.unsafe(text, A)); return back || m === 'GET' ? raw(r[0].r, st) : new Response(null, { status: st === 200 ? 204 : st, headers: CORS }); };
+  const out = async (text, st) => { const r = await as(w, t => t.unsafe(text, A)); return back || m === 'GET' ? one(req, r[0].r, st) : new Response(null, { status: st === 200 ? 204 : st, headers: CORS }); };
   const wrap = s => back ? `with x as (${s} returning ${cols}) select coalesce(json_agg(x), '[]')::text r from x` : s;
   if (m === 'GET' || m === 'HEAD') {
     const ord = (q.get('order') || '').split(',').filter(Boolean).map(o => { const [c, ...d] = o.split('.'); return `${col(name, c)}${d.includes('desc') ? ' desc' : ''}${d.includes('nullsfirst') ? ' nulls first' : d.includes('nullslast') ? ' nulls last' : ''}`; });
@@ -117,7 +137,7 @@ const sha = x => crypto.createHash('sha256').update(x).digest();
 const HITS = new Map(); setInterval(() => { const n = Date.now(); for (const [k, v] of HITS) if (v.end < n) HITS.delete(k); }, 60000).unref();
 function busy(k, max, ms) { const n = Date.now(), v = HITS.get(k); if (!v || v.end < n) { HITS.set(k, { n: 1, end: n + ms }); return false; } return ++v.n > max; }
 const peek = (k, max) => { const v = HITS.get(k); return !!v && v.end > Date.now() && v.n >= max; };
-const user = u => ({ id: u.id, aud: 'authenticated', role: 'authenticated', email: u.email, email_confirmed_at: u.email_confirmed_at, created_at: u.created_at, updated_at: u.updated_at });
+const user = u => ({ id: u.id, aud: 'authenticated', role: 'authenticated', ...(IS.market ? { phone: u.email.split('@')[0], app_metadata: {}, user_metadata: {} } : { email: u.email }), email_confirmed_at: u.email_confirmed_at, created_at: u.created_at, updated_at: u.updated_at });
 async function session(t, u, family) {
   const rt = crypto.randomBytes(24).toString('base64url'); await t`insert into auth.tokens(hash, user_id, family) values (${sha(rt)}, ${u.id}, ${family || crypto.randomUUID()})`;
   await t`update auth.users set last_sign_in_at = now() where id = ${u.id}`;
@@ -126,6 +146,20 @@ async function session(t, u, family) {
 async function auth(req, url, w, ip) {
   const a = url.pathname.slice(9), m = req.method, p = m === 'GET' ? {} : JSON.parse(await req.text() || '{}'), mail = String(p.email || '').trim().toLowerCase(), pass = p.password;
   if (a === 'health') return reply({ ok: true });
+  // «Свой магазин»: вход по номеру и коду. Код выдаёт владелец в кабинете продавца. Пароля нет.
+  if (IS.market) {
+    const ph = '+' + String(p.phone || '').replace(/\D/g, '');
+    if (a === 'otp' && m === 'POST') {
+      if (!/^\+7\d{10}$/.test(ph)) throw new Bad(400, 'Invalid phone', 'validation_failed'); if (busy('otp:' + ip, 20, 3600000) || busy('ot:' + ph, 10, 3600000)) throw new Bad(429, 'Too many attempts', 'over_request_rate_limit');
+      const [x] = await sql`select home.sign_ask(${ph}, ${String(p.data?.full_name || '')}) ok`; if (!x.ok) throw new Bad(503, 'Shop has no owner yet', 'not_ready'); return reply({});
+    }
+    if (a === 'verify' && m === 'POST') {
+      if (busy('vf:' + ip, 30, 600000)) throw new Bad(429, 'Too many attempts', 'over_request_rate_limit');
+      const [x] = await sql`select home.sign_in(${ph}, ${String(p.token || '').replace(/\D/g, '').slice(0, 6)}) u`; if (!x.u) throw new Bad(403, 'Token has expired or is invalid', 'otp_expired');
+      return sql.begin(async t => { const [u] = await t`select * from auth.users where id = ${x.u}`; return session(t, u); });
+    }
+    if (a === 'signup' || (a === 'token' && url.searchParams.get('grant_type') === 'password') || (a === 'user' && m !== 'GET')) throw new Bad(404, 'Not found');
+  }
   if (a === 'token' && m === 'POST' && url.searchParams.get('grant_type') === 'password') {
     const wrong = () => new Bad(400, 'Invalid login credentials', 'invalid_credentials');
     if (peek('f:' + mail, 10) || busy('ip:' + ip, 60, 600000)) throw new Bad(429, 'Too many attempts. Wait 10 minutes.', 'over_request_rate_limit');
@@ -165,7 +199,7 @@ async function auth(req, url, w, ip) {
 }
 
 // ---------- /storage/v1: фото ----------
-const BUCKETS = { rise: { media: { open: true, max: 6 << 20 }, private: { max: 6 << 20 } }, woodlasercut: { 'wlc-media': { open: true, max: 6 << 20 }, 'wlc-private': { max: 6 << 20 } }, jasmin: { photos: { open: true, max: 5 << 20 } }, zharnama: { ads: { open: true, max: 400 << 10 } } }[APP] || {};
+const BUCKETS = { rise: { media: { open: true, max: 6 << 20 }, private: { max: 6 << 20 } }, woodlasercut: { 'wlc-media': { open: true, max: 6 << 20 }, 'wlc-private': { max: 6 << 20 } }, jasmin: { photos: { open: true, max: 5 << 20 } }, zharnama: { ads: { open: true, max: 400 << 10 } }, market: { photos: { open: true, max: 3 << 20 } } }[APP] || {};
 const file = (b, n) => { if (!Object.hasOwn(BUCKETS, b) || !/^(?:[A-Za-z0-9_-]+\/){0,3}[A-Za-z0-9_-]+\.[a-z0-9]{2,5}$/.test(n)) throw new Bad(400, 'Invalid key', 'InvalidKey'); return path.join(FILES, b, n); };
 // Вид файла определяют первые байты, а не имя. Другие файлы сервер не принимает.
 const kind = b => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? 'image/jpeg' : b.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' ? 'image/png' : b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP' ? 'image/webp' : '';
@@ -202,6 +236,8 @@ async function storage(req, url, w, ip) {
 async function near(input, init) {
   const u = String(input?.url ?? input);
   if (u.startsWith(IN + '/telegram/')) return telegram(u.slice(IN.length + 9), init);
+  // Данные магазинов этого ноутбука. Их каждую минуту читает программа установки. Данные старше 5 минут бот не принимает.
+  if (IS.bot && u.startsWith(IN + '/local/')) { const f = path.join(FILES, '..', `watch-${u.slice(IN.length + 7).replace(/[^a-z]/g, '')}.json`); try { const st = await fs.promises.stat(f); return Date.now() - st.mtimeMs > 300000 ? raw('{"error":"данные не обновляются"}') : raw(await fs.promises.readFile(f, 'utf8')); } catch { return raw('{"error":"нет данных"}'); } }
   if (u.startsWith(BASE + '/') || u.startsWith(IN + '/')) { const h = new Headers(init?.headers); if (h.get('apikey') === SERVICE || u.startsWith(IN)) return route(new Request(u.startsWith(IN) ? u : IN + u.slice(BASE.length), init), 'home'); }
   return fetch(input, init);
 }
@@ -284,14 +320,15 @@ async function route(req, ip) {
   try {
     if (p.startsWith('/functions/v1/')) return await functions(req, url);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-    w = p.startsWith('/auth/v1/token') || p === '/auth/v1/signup' || p.startsWith('/storage/v1/object/public/') ? ANON : who(req.headers);
+    w = IS.diamond || p.startsWith('/auth/v1/token') || p === '/auth/v1/signup' || p.startsWith('/storage/v1/object/public/') ? ANON : who(req.headers);
+    if (IS.diamond) { if (p.startsWith('/rest/v1/')) return await DIA(req, url, ip); throw new Bad(404, 'Not found'); }   // DIAMOND: свои правила доступа
     if (p.startsWith('/rest/v1/')) return await rest(req, url, w);
-    if (IS.jasmin && p.startsWith('/auth/v1/')) return await auth(req, url, w, ip);
+    if ((IS.jasmin || IS.market) && p.startsWith('/auth/v1/')) return await auth(req, url, w, ip);
     if (p.startsWith('/storage/v1/')) return await storage(req, url, w, ip);
     throw new Bad(404, 'Not found');
   } catch (e) { return e instanceof SyntaxError || e instanceof URIError ? reply({ message: 'Invalid request' }, 400) : fail(e, w); }
 }
-const MAX = 9 << 20;
+let DIA; const MAX = (IS.diamond ? 40 : 9) << 20;
 async function serve(q, s) {
   const url = new URL(q.url, IN), p = url.pathname;
   if (p === '/health') { try { await sql`select 1 from home.kv limit 1`; s.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return s.end('{"ok":true}'); } catch (e) { console.error('База:', e.message); s.writeHead(503); return s.end('{"ok":false}'); } }
@@ -314,11 +351,16 @@ async function serve(q, s) {
 fs.mkdirSync(FILES, { recursive: true, mode: 0o700 });
 for (let i = 0; ; i++) { try { await sql`select 1`; break; } catch (e) { if (i > 20) { console.error('База:', e.message); process.exit(1); } await sleep(1500); } }
 JWT = await kv('jwt'); if (!JWT) { await kv('jwt', crypto.randomBytes(48).toString('base64url')); JWT = await kv('jwt'); }
+if (IS.diamond) DIA = dia({ sql, key: JWT, www: WWW, Bad, reply, busy, peek, clear: k => HITS.delete(k) });
 await catalog(); boot(); LIVE = await kv('mode') === 'live';
 await sql.listen('home_net', () => queue());
 fs.rmSync(SOCK, { force: true });
 const srv = http.createServer((q, s) => serve(q, s).catch(e => { console.error('Запрос:', e.message); if (!s.headersSent) s.writeHead(500, { ...CORS, 'Content-Type': 'application/json' }); s.end('{"message":"Server error"}'); }));
+if (IS.diamond) {
+  await sql.listen('home_live', live.tell);
+  srv.on('upgrade', (q, c, head) => { if (!q.url.startsWith('/realtime/v1/websocket') || (!LIVE && q.headers['tailscale-funnel-request'])) return c.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n'); live.join(q, c, head); });
+}
 srv.requestTimeout = 90000; srv.headersTimeout = 15000; srv.keepAliveTimeout = 65000; srv.listen(SOCK, () => { fs.chmodSync(SOCK, 0o600); log(`Сервер ${APP} готов. Режим: ${LIVE ? 'рабочий' : 'проверка'}.`); });
 clock(); poll();
-const stop = () => { srv.close(); srv.closeIdleConnections(); setTimeout(() => process.exit(0), 4000).unref(); sql.end({ timeout: 3 }).finally(() => process.exit(0)); }; process.on('SIGTERM', stop); process.on('SIGINT', stop);
+const stop = () => { live.close(); srv.close(); srv.closeIdleConnections(); setTimeout(() => process.exit(0), 4000).unref(); sql.end({ timeout: 3 }).finally(() => process.exit(0)); }; process.on('SIGTERM', stop); process.on('SIGINT', stop);
 process.on('unhandledRejection', e => console.error('Ошибка:', e?.message || e));

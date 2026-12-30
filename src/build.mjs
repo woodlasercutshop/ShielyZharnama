@@ -6,6 +6,8 @@ export const APPS = {
   jasmin: { fn: ['jasmin-push', 'jasmin-barcode'], db: ['base', 'jasmin', 'watch-jasmin'] },
   bot: { fn: ['site-bot'], db: ['base', 'bot'] },
   zharnama: { fn: [], db: ['base', 'zharnama'] },
+  market: { fn: [], db: ['base', 'market'] },
+  diamond: { fn: [], db: ['base', 'diamond'] },
 };
 const fn = app => ({ name: 'fn', setup(b) {
   b.onResolve({ filter: /^app:/ }, a => ({ path: a.path, namespace: 'app' }));
@@ -19,11 +21,11 @@ const fn = app => ({ name: 'fn', setup(b) {
   b.onResolve({ filter: /^npm:/ }, a => { const n = a.path.slice(4).replace(/(?<=.)@[^/]*$/, ''); return n === '@supabase/supabase-js' ? { path: HERE + '/tiny-client.mjs' } : b.resolve(n, { resolveDir: path.dirname(NM), kind: 'import-statement' }); });
 } });
 for (const app of Object.keys(APPS)) {
-const OUT = `${ROOT}/${app}`; fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT + '/db', { recursive: true });
+const OUT = `${ROOT}/${app}`; fs.mkdirSync(OUT + '/db', { recursive: true });
 APPS[app].db.forEach((n, i) => fs.copyFileSync(`${ROOT}/db/${n}.sql`, `${OUT}/db/0${i + 1}0_${n.replace(/-/g, '_')}.sql`));
 const r = await build({ entryPoints: [HERE + '/server.mjs'], bundle: true, platform: 'node', format: 'esm', target: 'node20', outfile: OUT + '/server.mjs', define: { APP: JSON.stringify(app) }, plugins: [fn(app)], nodePaths: [NM], legalComments: 'none', charset: 'utf8',
   banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" } });
 console.log(app, fs.statSync(OUT + '/server.mjs').size, r.warnings.length);
 }
 // Приложения без базы.
-fs.rmSync(`${ROOT}/scanner`, { recursive: true, force: true }); fs.mkdirSync(`${ROOT}/scanner`, { recursive: true }); fs.copyFileSync(HERE + '/static.mjs', `${ROOT}/scanner/server.mjs`);
+fs.mkdirSync(`${ROOT}/scanner`, { recursive: true }); fs.copyFileSync(HERE + '/static.mjs', `${ROOT}/scanner/server.mjs`);
